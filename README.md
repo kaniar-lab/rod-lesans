@@ -44,4 +44,4 @@ Le détail est dans le [cahier des charges](docs/cahier-des-charges.md).
 
 ## Licence
 
-À définir.
+[GPL v3](LICENSE).

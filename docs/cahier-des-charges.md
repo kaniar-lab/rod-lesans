@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Organisation | kaniar-lab |
-| Version | 0.1 (brouillon à valider) |
+| Version | 1.0 (validé le 31 décembre 2026) |
 | Date | 31 décembre 2026 |
 | Emplacement prévu | `docs/cahier-des-charges.md` |
 
@@ -216,8 +216,8 @@ Ce chapitre n'est pas un avis juridique. Il liste les points à faire vérifier 
 ## 11. Questions ouvertes
 
 1. **Nom** : « Rod Lésans » retenu le 31 décembre 2026. Reste à le vérifier à l'INPI et sur les stores.
-2. **Licence** du code : GPL v3 comme Véy out kouran ?
-3. **Hébergement** du serveur : serveur maison ou hébergeur ?
+2. **Licence** : GPL v3, décidé le 31 décembre 2026.
+3. **Hébergement** : petit hébergeur, décidé le 31 décembre 2026. Fournisseur à choisir.
 4. **La Réunion** : les prix y sont-ils dans le flux officiel, et quel intérêt si les prix sont encadrés ?
 5. **Valeur du temps** : faut-il compter les minutes de détour dans le coût réel ?
 
