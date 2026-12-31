@@ -1,84 +1,25 @@
 import math
-from datetime import UTC, datetime, timedelta
 
 import pytest
-
-from rodlesans.geo import haversine_km
-from rodlesans.models import (
-    DayHours,
-    Fuel,
-    FuelPrice,
-    Gauge,
-    LatLon,
-    OpeningHours,
-    Remaining,
-    Station,
-    Vehicle,
+from fakes import (
+    CAR,
+    LYON,
+    NOW,
+    PARIS,
+    FakeRepo,
+    idf_stations,
+    north_west_of_paris,
+    on_route,
+    station,
 )
+
+from rodlesans.models import DayHours, Gauge, OpeningHours, Remaining
 from rodlesans.proposals import ProposalRequest, build_proposals
 from rodlesans.routing import CrowFlightRouter, Leg
-from rodlesans.stations_repo import StationRow
 
-NOW = datetime(2026, 12, 31, 12, 0, tzinfo=UTC)  # jeudi, 13 h à Paris
-PARIS, LYON = LatLon(lat=48.8566, lon=2.3522), LatLon(lat=45.7640, lon=4.8357)
-CAR = Vehicle(fuel=Fuel.E10, tank_l=50, consumption_l_100km=6.0)
 CLOSED_ALL_WEEK = OpeningHours(
     always_open=False, days={d: DayHours(closed=True, slots=[]) for d in range(1, 8)}
 )
-KM_PER_DEG_LAT = 111.19
-
-
-def on_route(fraction, side_km=0.0):
-    """Un point à `fraction` du trajet Paris → Lyon, décalé de `side_km` sur le côté."""
-    lat = PARIS.lat + fraction * (LYON.lat - PARIS.lat)
-    lon = PARIS.lon + fraction * (LYON.lon - PARIS.lon)
-    km_per_deg_lon = KM_PER_DEG_LAT * math.cos(math.radians(lat))
-    dy, dx = (LYON.lat - PARIS.lat) * KM_PER_DEG_LAT, (LYON.lon - PARIS.lon) * km_per_deg_lon
-    norm = math.hypot(dx, dy)
-    return LatLon(lat=lat + side_km * dx / norm / KM_PER_DEG_LAT,
-                  lon=lon - side_km * dy / norm / km_per_deg_lon)  # fmt: skip
-
-
-def north_west_of_paris(km):
-    return LatLon(lat=PARIS.lat + km * 0.7071 / KM_PER_DEG_LAT,
-                  lon=PARIS.lon - km * 0.7071 / (KM_PER_DEG_LAT * 0.658))  # fmt: skip
-
-
-def station(sid, position, price, hours=None, age_h=1):
-    return Station(
-        id=sid, position=position, address="", postcode="", city="", hours=hours,
-        prices=[FuelPrice(fuel=Fuel.E10, price=price, updated_at=NOW - timedelta(hours=age_h),
-                          out_of_stock=False)],
-    )  # fmt: skip
-
-
-def distance_to_line_km(p, line):
-    """Distance d'un point à une ligne brisée, par échantillonnage fin (suffisant en test)."""
-    best = min(haversine_km(p, q) for q in line)
-    for a, b in zip(line, line[1:], strict=False):
-        for i in range(1, 400):
-            q = LatLon(lat=a.lat + (b.lat - a.lat) * i / 400, lon=a.lon + (b.lon - a.lon) * i / 400)
-            best = min(best, haversine_km(p, q))
-    return best
-
-
-class FakeRepo:
-    def __init__(self, stations):
-        self.stations = stations
-        self.corridors_asked = []
-        self.radii_asked = []
-
-    def _rows(self, keep):
-        rows = [StationRow(station=s, price=s.prices[0]) for s in self.stations if keep(s)]
-        return sorted(rows, key=lambda r: (r.price.price, r.station.id))
-
-    def near(self, center, radius_km, fuel):
-        self.radii_asked.append(radius_km)
-        return self._rows(lambda s: haversine_km(center, s.position) <= radius_km)
-
-    def along(self, line, corridor_km, fuel):
-        self.corridors_asked.append(corridor_km)
-        return self._rows(lambda s: distance_to_line_km(s.position, line) <= corridor_km)
 
 
 class ExactRouter(CrowFlightRouter):
@@ -102,15 +43,7 @@ EMPTY = Remaining(kind="km", value=0)
 
 @pytest.fixture
 def idf_repo():
-    return FakeRepo([
-        station(1, on_route(0.05), 1.85),  # 20 km de Paris, sur la route
-        station(2, on_route(0.20, side_km=2), 1.75),  # 78 km
-        station(3, on_route(0.40), 1.70),  # 157 km
-        station(4, on_route(0.60), 1.65),  # 235 km à vol d'oiseau, 305 km par la route
-        station(5, on_route(0.90), 1.50),  # hors de portée
-        station(7, north_west_of_paris(6), 2.10),
-        station(8, north_west_of_paris(9), 1.60),
-    ])  # fmt: skip
+    return FakeRepo(idf_stations())
 
 
 def ids(result):

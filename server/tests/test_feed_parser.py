@@ -110,3 +110,20 @@ def test_garbage_never_raises():
     for bad in ({}, {"id": "x"}, {"id": 3, "geom": {"lat": "a", "lon": 2}}, None, [], "texte",
                 {"id": 4, "geom": {"lat": 95.0, "lon": 2.0}}):  # fmt: skip
         assert parse_record(bad) is None
+
+
+def test_feed_dates_are_paris_wall_clock_despite_their_utc_label():
+    """Bug du 31/12/2026 : le flux étiquette +00:00 des heures qui sont en réalité celles de Paris.
+
+    Un prix saisi à 16 h 50 (heure de Paris) arrivait daté de 16 h 50 UTC, soit une heure dans
+    le futur au moment du téléchargement (17 h 22 à Paris).
+    """
+    from datetime import UTC, datetime
+
+    winter = dict(RECORDS[0], gazole_maj="2026-12-31T16:50:08+00:00")
+    gazole = next(p for p in parse_record(winter).prices if p.fuel is Fuel.GAZOLE)
+    assert gazole.updated_at == datetime(2026, 12, 31, 15, 50, 8, tzinfo=UTC)
+
+    summer = dict(RECORDS[0], gazole_maj="2026-07-01T08:00:00+00:00")
+    gazole = next(p for p in parse_record(summer).prices if p.fuel is Fuel.GAZOLE)
+    assert gazole.updated_at == datetime(2026, 7, 1, 6, 0, 0, tzinfo=UTC)

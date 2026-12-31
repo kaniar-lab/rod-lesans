@@ -8,7 +8,7 @@ Champs utilisés, relevés sur un échantillon réel du 31 décembre 2026 :
       jour                  {"@id": "1".."7", "@ferme": "1" | "", "horaire": {...} | [...] | absent}
       horaire               {"@ouverture": "08.00", "@fermeture": "19.00"}
   <carburant>_prix          float ou null
-  <carburant>_maj           date ISO avec fuseau, ou null
+  <carburant>_maj           date ISO étiquetée +00:00, mais en heure de Paris ; ou null
   <carburant>_rupture_debut date ISO ou null (non nul = rupture en cours)
 avec <carburant> parmi gazole, sp95, sp98, e10, e85, gplc.
 """
@@ -75,7 +75,10 @@ def _date(value: object) -> datetime | None:
         parsed = datetime.fromisoformat(value)
     except ValueError:
         return None
-    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=PARIS)
+    # Le flux étiquette « +00:00 » des heures saisies en heure de Paris (constaté le
+    # 31/12/2026 : des prix datés d'une heure dans le futur). On lit donc l'heure affichée
+    # comme une heure de Paris, quel que soit le fuseau annoncé.
+    return parsed.replace(tzinfo=PARIS)
 
 
 def _price(record: dict, column: str, fuel: Fuel) -> FuelPrice | None:
