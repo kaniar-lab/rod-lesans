@@ -1,5 +1,6 @@
 """Types partagés par tout le serveur."""
 
+from datetime import datetime
 from enum import StrEnum
 from typing import Literal
 
@@ -55,3 +56,30 @@ class Autonomy(BaseModel):
     safe_range_km: float
     liters_to_fill: float
     urgent: bool
+
+
+class Candidate(BaseModel):
+    """Une station candidate, avant calcul du coût."""
+
+    station_id: int
+    price: float
+    price_updated_at: datetime
+    detour_km: float
+    detour_min: float
+    distance_km: float
+
+
+class Proposal(BaseModel):
+    """Une station proposée, avec son coût réel. Montants en euros, arrondis au centime."""
+
+    station_id: int
+    price: float
+    price_age_h: float
+    stale: bool
+    detour_km: float
+    detour_min: float
+    distance_km: float
+    fill_cost: float
+    detour_cost: float
+    real_cost: float
+    savings: float
