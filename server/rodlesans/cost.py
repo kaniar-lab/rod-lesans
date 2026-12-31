@@ -6,12 +6,31 @@ from rodlesans.models import Candidate, Proposal, Vehicle
 
 STALE_AFTER_H = 72.0
 STALE_PENALTY = 1.02
+# En dessous de ce détour, une station est « sur la route ».
+ON_THE_WAY_KM = 3.0
 
 
 def _real_cost(c: Candidate, vehicle: Vehicle, liters_to_fill: float) -> tuple[float, float]:
     fill_cost = c.price * liters_to_fill
     detour_cost = c.detour_km * vehicle.consumption_l_100km / 100 * c.price
     return fill_cost, detour_cost
+
+
+def reference_cost(
+    candidates: list[Candidate], vehicle: Vehicle, liters_to_fill: float
+) -> float | None:
+    """Coût réel à la station où l'on se serait arrêté sans y réfléchir.
+
+    C'est la première station sur la route : la plus proche parmi celles qui ne demandent
+    presque pas de détour. S'il n'y en a aucune, la plus proche tout court.
+    """
+    if not candidates:
+        return None
+    on_the_way = [c for c in candidates if c.detour_km <= ON_THE_WAY_KM]
+    first = min(
+        on_the_way or candidates, key=lambda c: (c.distance_km, c.detour_km, c.station_id)
+    )
+    return sum(_real_cost(first, vehicle, liters_to_fill))
 
 
 def rank(
@@ -21,22 +40,23 @@ def rank(
     now: datetime,
     urgent: bool = False,
     limit: int = 3,
+    reference: float | None = None,
 ) -> list[Proposal]:
     """Classe les candidates par coût réel (ou par distance en mode urgent).
 
-    Les économies se mesurent par rapport à la candidate au plus petit détour :
-    c'est la station où l'on se serait arrêté sans y réfléchir.
+    Les économies se mesurent par rapport à `reference`, le coût à la première station sur
+    la route (voir `reference_cost`). Sans `reference`, elle est cherchée parmi les candidates.
     """
     if not candidates:
         return []
+    if reference is None:
+        reference = reference_cost(candidates, vehicle, liters_to_fill)
 
     costed = []
     for c in candidates:
         fill_cost, detour_cost = _real_cost(c, vehicle, liters_to_fill)
         age_h = (now - c.price_updated_at).total_seconds() / 3600
         costed.append((c, fill_cost, detour_cost, fill_cost + detour_cost, age_h))
-
-    reference_cost = min(costed, key=lambda x: (x[0].detour_min, x[3]))[3]
 
     def sort_key(x):
         c, _, _, real, age_h = x
@@ -56,7 +76,7 @@ def rank(
             fill_cost=round(fill_cost, 2),
             detour_cost=round(detour_cost, 2),
             real_cost=round(real, 2),
-            savings=round(reference_cost - real, 2),
+            savings=round(reference - real, 2),
         )
         for c, fill_cost, detour_cost, real, age_h in sorted(costed, key=sort_key)[:limit]
     ]

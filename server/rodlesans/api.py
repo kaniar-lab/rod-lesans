@@ -46,7 +46,12 @@ def _http_client() -> httpx.Client:
 def get_router() -> Router:
     """Un routeur neuf par requête : il retient s'il a dû se replier sur le vol d'oiseau."""
     settings = get_settings()
-    valhalla = ValhallaRouter(_http_client(), settings.valhalla_url, settings.valhalla_timeout_s)
+    valhalla = ValhallaRouter(
+        _http_client(),
+        settings.valhalla_url,
+        settings.valhalla_timeout_s,
+        budget_s=settings.valhalla_budget_s,
+    )
     return FallbackRouter(valhalla, CrowFlightRouter())
 
 

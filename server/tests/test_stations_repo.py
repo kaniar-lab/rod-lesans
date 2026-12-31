@@ -109,3 +109,22 @@ def test_remove_missing_drops_stations_and_prices_but_keeps_history(repo, make_s
 def test_remove_missing_with_nothing_seen_removes_nothing(repo, make_station):
     repo.upsert([make_station(1, 48.8, 2.6, e10=1.8)])
     assert repo.remove_missing(set()) == 0 and repo.count() == 1
+
+
+def test_along_tells_where_each_station_sits_on_the_line(repo, make_station):
+    repo.upsert([
+        make_station(1, 48.80, 2.65, e10=1.8),  # au quart de la ligne, dessus
+        make_station(2, 48.89, 2.75, e10=1.9),  # aux trois quarts, 10 km au nord
+    ])  # fmt: skip
+    line = [LatLon(lat=48.80, lon=2.60), LatLon(lat=48.80, lon=2.80)]
+    rows = {r.station.id: r for r in repo.along(line, 20, Fuel.E10)}
+    assert rows[1].along_fraction == pytest.approx(0.25, abs=0.01)
+    assert rows[1].offset_km == pytest.approx(0.0, abs=0.05)
+    assert rows[2].along_fraction == pytest.approx(0.75, abs=0.01)
+    assert rows[2].offset_km == pytest.approx(10.0, abs=0.1)
+
+
+def test_near_does_not_place_stations_on_a_line(repo, make_station):
+    repo.upsert([make_station(1, 48.80, 2.65, e10=1.8)])
+    [row] = repo.near(LatLon(lat=48.80, lon=2.65), 5, Fuel.E10)
+    assert row.along_fraction is None and row.offset_km is None

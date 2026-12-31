@@ -7,6 +7,7 @@ Code de sortie 0 si les quatre contrôles du cahier des charges (§ 4.3) passent
 """
 
 import argparse
+import json
 import sys
 import time
 
@@ -28,6 +29,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--url", default="http://localhost:8000")
     parser.add_argument("--repeat", type=int, default=10, help="appels pour mesurer le temps")
+    parser.add_argument(
+        "--require-exact",
+        action="store_true",
+        help="échoue si les distances sont approximatives (Valhalla n'a pas répondu)",
+    )
+    parser.add_argument("--dump", action="store_true", help="affiche la réponse brute")
     args = parser.parse_args()
 
     failures: list[str] = []
@@ -35,6 +42,8 @@ def main() -> int:
         response = client.post("/v1/proposals", json=REQUEST)
         response.raise_for_status()
         body = response.json()
+        if args.dump:
+            print(json.dumps(body, ensure_ascii=False, indent=1))
         failures += check_proposals(body, CONSUMPTION)
 
         for p in body.get("proposals", []):
@@ -61,6 +70,8 @@ def main() -> int:
         )
     note = "  — distances approximatives (Valhalla absent)" if body["approximate"] else ""
     print(f"  autonomie sûre : {body['autonomy']['safe_range_km']:.1f} km{note}")
+    if args.require_exact and body["approximate"]:
+        failures.append("distances approximatives : Valhalla n'a pas répondu")
     if durations:
         slowest = max(durations)
         print(f"  temps de réponse : le plus lent {slowest:.2f} s sur {len(durations)} appels")
@@ -69,7 +80,7 @@ def main() -> int:
 
     for failure in failures:
         print(f"ÉCHEC : {failure}")
-    print("4/4 contrôles réussis" if not failures else f"{len(failures)} échec(s)")
+    print("tous les contrôles sont réussis" if not failures else f"{len(failures)} échec(s)")
     return 0 if not failures else 1
 
 

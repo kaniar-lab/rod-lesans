@@ -1,0 +1,50 @@
+{
+ "sources_to_targets": [
+  [
+   {
+    "from_index": 0,
+    "to_index": 0,
+    "time": 1999,
+    "distance": 33.202,
+    "cost": 2240.348,
+    "begin_heading": 256.2,
+    "end_heading": 108.8,
+    "begin_lat": 48.790492,
+    "begin_lon": 2.651934,
+    "end_lat": 48.539548,
+    "end_lon": 2.660728
+   },
+   {
+    "from_index": 0,
+    "to_index": 1,
+    "time": 3584,
+    "distance": 50.918,
+    "cost": 4350.129,
+    "begin_heading": 256.2,
+    "end_heading": 118.3,
+    "begin_lat": 48.790492,
+    "begin_lon": 2.651934,
+    "end_lat": 48.404602,
+    "end_lon": 2.701521
+   }
+  ]
+ ],
+ "sources": [
+  {
+   "lat": 48.790492,
+   "lon": 2.651934
+  }
+ ],
+ "targets": [
+  {
+   "lat": 48.539548,
+   "lon": 2.660728
+  },
+  {
+   "lat": 48.404602,
+   "lon": 2.701521
+  }
+ ],
+ "units": "kilometers",
+ "algorithm": "costmatrix"
+}
