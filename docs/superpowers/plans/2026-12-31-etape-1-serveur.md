@@ -15,6 +15,9 @@
 ## Global Constraints
 
 - Code sous licence GPL v3. Identifiants en anglais, messages et documentation en français.
+- Règles de `CONTRIBUTING.md` : chaque tâche se fait sur une branche courte, fusionnée dans `dev` par demande de fusion. Rien ne va directement sur `main`.
+- Les tests unitaires tournent après chaque envoi de commit (`.github/workflows/tests.yml`). Une tâche n'est finie que lorsqu'ils sont verts sur GitHub.
+- Tout bug rencontré en route donne d'abord un test qui le reproduit, puis la correction. Le test reste dans la suite.
 - Tout le serveur vit dans `server/`. Paquet Python : `rodlesans`.
 - Carburants : exactement `GAZOLE`, `SP95`, `SP98`, `E10`, `E85`, `GPLC`.
 - Marge de sécurité : on retire `max(15 % de l'autonomie, 30 km)`.
@@ -62,7 +65,7 @@ server/
   tests/               un fichier de test par module
   tests/fixtures/feed_sample.json
 docker-compose.yml
-.github/workflows/server.yml
+.github/workflows/tests.yml   (déjà en place)
 scripts/trajet_test.py
 ```
 
@@ -71,9 +74,10 @@ scripts/trajet_test.py
 ### Task 1: Squelette du serveur
 
 **Files:**
-- Create: `server/pyproject.toml`, `server/rodlesans/__init__.py`, `server/rodlesans/config.py`, `server/rodlesans/api.py`, `server/tests/test_health.py`, `docker-compose.yml`, `.github/workflows/server.yml`
+- Create: `server/pyproject.toml`, `server/rodlesans/__init__.py`, `server/rodlesans/config.py`, `server/rodlesans/api.py`, `server/tests/test_health.py`, `docker-compose.yml`
 
 **Interfaces:**
+- Consumes: `.github/workflows/tests.yml` (déjà en place : installe `server[dev]`, lance `ruff check server` puis `pytest server -m "not integration"`).
 - Produces: `rodlesans.config.Settings` (champs : `database_url: str`, `valhalla_url: str`, `feed_url: str`, `valhalla_timeout_s: float = 2.0`), `rodlesans.config.get_settings() -> Settings`, `rodlesans.api.app` (FastAPI).
 
 - [ ] **Step 1: Write the failing test**
@@ -91,9 +95,9 @@ def test_health_answers():
 - [ ] **Step 2: Run** `cd server && pytest tests/test_health.py -v` — Expected: FAIL (module absent).
 - [ ] **Step 3: Créer `pyproject.toml`** (Python ≥ 3.12 ; dépendances : fastapi, uvicorn, pydantic, pydantic-settings, httpx, psycopg[binary] ; dev : pytest, ruff), `Settings` lu par variables d'environnement préfixées `RODLESANS_`, et `GET /v1/health` qui renvoie `{"status": "ok"}`.
 - [ ] **Step 4: Créer `docker-compose.yml`** avec un service `db` (`postgis/postgis:16-3.4`, base `rodlesans`) et un service `valhalla` (image `ghcr.io/valhalla/valhalla`, extrait Île-de-France pour le développement).
-- [ ] **Step 5: Créer le workflow** `.github/workflows/server.yml` : sur chaque demande de fusion touchant `server/`, lancer `ruff check` puis `pytest -m "not integration"`.
+- [ ] **Step 5: Déclarer** dans `pyproject.toml` le groupe optionnel `dev` (pytest, ruff) et le marqueur pytest `integration`, pour que le workflow existant puisse installer et lancer la suite.
 - [ ] **Step 6: Run** `pytest -v && ruff check .` — Expected: PASS.
-- [ ] **Step 7: Commit** `feat(server): squelette, santé, CI`.
+- [ ] **Step 7: Commit** `feat(server): squelette et santé`, pousser, et vérifier que le contrôle `tests` est vert sur GitHub.
 
 ---
 
