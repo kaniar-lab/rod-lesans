@@ -1,0 +1,36 @@
+# Environnement de développement de Rod Lésans.
+#   docker compose up -d db        base PostGIS seule (tests d'intégration)
+#   docker compose up -d           base + Valhalla (Île-de-France)
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_DB: rodlesans
+      POSTGRES_USER: rodlesans
+      POSTGRES_PASSWORD: rodlesans
+    ports:
+      - "5432:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rodlesans -d rodlesans"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  valhalla:
+    # Construit ses tuiles au premier lancement à partir de l'extrait ci-dessous.
+    image: ghcr.io/valhalla/valhalla-scripted:latest
+    environment:
+      tile_urls: https://download.geofabrik.de/europe/france/ile-de-france-latest.osm.pbf
+      build_elevation: "False"
+      build_admins: "False"
+      build_time_zones: "False"
+    ports:
+      - "8002:8002"
+    volumes:
+      - ./data/valhalla:/custom_files
+
+volumes:
+  db_data:
