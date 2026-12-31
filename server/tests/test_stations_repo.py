@@ -85,3 +85,12 @@ def test_last_price_update(repo, make_station):
     newest = make_station(2, 48.9, 2.6, e10=1.8, hours_later=3)
     repo.upsert([make_station(1, 48.8, 2.6, e10=1.8), newest])
     assert repo.last_price_update() == newest.prices[0].updated_at
+
+
+def test_last_ingest_is_recorded(repo):
+    from rodlesans.feed.ingest import IngestReport
+
+    assert repo.last_ingest() is None
+    repo.record_ingest(IngestReport(received=10, stored=9, skipped=1))
+    assert repo.last_ingest() is not None
+    assert repo.last_ingest().tzinfo is not None
