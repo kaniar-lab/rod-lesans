@@ -13,11 +13,14 @@ class StationRow(BaseModel):
 
     station: Station
     price: FuelPrice
+    # Renseignés seulement par `along` : place de la station par rapport à la ligne.
+    along_fraction: float | None = None  # 0 = début de la ligne, 1 = fin
+    offset_km: float | None = None  # écart à la ligne
 
 
 _SELECT = """
     select s.id, ST_Y(s.geom::geometry), ST_X(s.geom::geometry), s.address, s.postcode, s.city,
-           s.hours, p.price, p.updated_at, p.out_of_stock
+           s.hours, p.price, p.updated_at, p.out_of_stock, {along}, {offset}
     from stations s
     join prices p on p.station_id = s.id
     where p.fuel = %(fuel)s and not p.out_of_stock and {where}
@@ -111,10 +114,14 @@ class StationsRepo:
         )
         params = {"fuel": fuel.value, "lon": center.lon, "lat": center.lat,
                   "meters": radius_km * 1000}  # fmt: skip
-        return self._rows(_SELECT.format(where=where), params, fuel)
+        sql = _SELECT.format(where=where, along="null::float8", offset="null::float8")
+        return self._rows(sql, params, fuel)
 
     def along(self, line: list[LatLon], corridor_km: float, fuel: Fuel) -> list[StationRow]:
-        """Stations à moins de `corridor_km` de la ligne. Les moins chères d'abord."""
+        """Stations à moins de `corridor_km` de la ligne. Les moins chères d'abord.
+
+        Chaque station porte sa place sur la ligne (`along_fraction`) et son écart (`offset_km`).
+        """
         if not line:
             return []
         if len(line) == 1:
@@ -122,7 +129,12 @@ class StationsRepo:
         wkt = "LINESTRING(" + ", ".join(f"{p.lon:.6f} {p.lat:.6f}" for p in line) + ")"
         where = "ST_DWithin(s.geom, ST_GeogFromText(%(wkt)s), %(meters)s)"
         params = {"fuel": fuel.value, "wkt": wkt, "meters": corridor_km * 1000}
-        return self._rows(_SELECT.format(where=where), params, fuel)
+        sql = _SELECT.format(
+            where=where,
+            along="ST_LineLocatePoint(ST_GeogFromText(%(wkt)s), s.geom)",
+            offset="ST_Distance(s.geom, ST_GeogFromText(%(wkt)s)) / 1000",
+        )
+        return self._rows(sql, params, fuel)
 
     def last_price_update(self) -> datetime | None:
         return self._conn.execute("select max(updated_at) from prices").fetchone()[0]
@@ -157,9 +169,9 @@ class StationsRepo:
 
     def _rows(self, sql: str, params: dict, fuel: Fuel) -> list[StationRow]:
         rows = []
-        for sid, lat, lon, address, postcode, city, hours, price, updated_at, oos in (
-            self._conn.execute(sql, params)
-        ):
+        for (
+            sid, lat, lon, address, postcode, city, hours, price, updated_at, oos, along, offset
+        ) in self._conn.execute(sql, params):  # fmt: skip
             fuel_price = FuelPrice(fuel=fuel, price=float(price), updated_at=updated_at,
                                    out_of_stock=oos)  # fmt: skip
             station = Station(
@@ -171,5 +183,9 @@ class StationsRepo:
                 hours=OpeningHours.model_validate(hours) if hours else None,
                 prices=[fuel_price],
             )
-            rows.append(StationRow(station=station, price=fuel_price))
+            rows.append(
+                StationRow(
+                    station=station, price=fuel_price, along_fraction=along, offset_km=offset
+                )
+            )
         return rows

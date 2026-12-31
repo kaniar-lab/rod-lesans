@@ -1,6 +1,13 @@
-"""Distances et durées par la route : client Valhalla, et repli à vol d'oiseau."""
+"""Distances et durées par la route : client Valhalla, et repli à vol d'oiseau.
+
+Valhalla refuse les matrices dont les points sont éloignés (150 km sur le serveur public,
+400 km par défaut). On ne lui demande donc que deux choses : l'itinéraire principal, et de
+courts trajets locaux (autour de la voiture, ou d'un point du trajet à un autre en passant
+par une station).
+"""
 
 import math
+from concurrent.futures import ThreadPoolExecutor
 from typing import Protocol
 
 import httpx
@@ -11,6 +18,10 @@ from rodlesans.models import LatLon
 
 CROW_FLIGHT_FACTOR = 1.3  # une route fait en moyenne 30 % de plus que la ligne droite
 CROW_FLIGHT_SPEED_KMH = 60.0
+USER_AGENT = "rod-lesans/0.1 (+https://github.com/kaniar-lab/rod-lesans)"
+MAX_PARALLEL_VIAS = 8
+
+Via = tuple[LatLon, LatLon, LatLon]  # (point du trajet avant, station, point du trajet après)
 
 
 class RoutingError(Exception):
@@ -32,8 +43,13 @@ class Router(Protocol):
     approximate: bool
 
     def route(self, origin: LatLon, dest: LatLon) -> Route: ...
-    def legs_from(self, origin: LatLon, targets: list[LatLon]) -> list[Leg]: ...
-    def legs_to(self, sources: list[LatLon], dest: LatLon) -> list[Leg]: ...
+    def legs_from(self, origin: LatLon, targets: list[LatLon]) -> list[Leg]:
+        """Trajets d'un point vers des cibles proches (quelques dizaines de km au plus)."""
+        ...
+
+    def vias(self, triples: list[Via]) -> list[tuple[Leg, Leg]]:
+        """Pour chaque (avant, station, après) : les trajets avant → station et station → après."""
+        ...
 
 
 def _loc(p: LatLon) -> dict[str, float]:
@@ -51,7 +67,10 @@ class ValhallaRouter:
     def _post(self, path: str, payload: dict) -> dict:
         try:
             response = self._client.post(
-                f"{self._base_url}{path}", json=payload, timeout=self._timeout_s
+                f"{self._base_url}{path}",
+                json=payload,
+                timeout=self._timeout_s,
+                headers={"User-Agent": USER_AGENT},
             )
             response.raise_for_status()
             body = response.json()
@@ -64,7 +83,12 @@ class ValhallaRouter:
     def route(self, origin: LatLon, dest: LatLon) -> Route:
         body = self._post(
             "/route",
-            {"locations": [_loc(origin), _loc(dest)], "costing": "auto", "units": "kilometers"},
+            {
+                "locations": [_loc(origin), _loc(dest)],
+                "costing": "auto",
+                "units": "kilometers",
+                "directions_type": "none",  # pas de consignes de guidage : réponse plus légère
+            },
         )
         try:
             trip = body["trip"]
@@ -79,10 +103,30 @@ class ValhallaRouter:
             return []
         return self._matrix([origin], targets)[0]
 
-    def legs_to(self, sources: list[LatLon], dest: LatLon) -> list[Leg]:
-        if not sources:
+    def vias(self, triples: list[Via]) -> list[tuple[Leg, Leg]]:
+        if not triples:
             return []
-        return [row[0] for row in self._matrix(sources, [dest])]
+        with ThreadPoolExecutor(max_workers=min(MAX_PARALLEL_VIAS, len(triples))) as pool:
+            return list(pool.map(self._via, triples))
+
+    def _via(self, triple: Via) -> tuple[Leg, Leg]:
+        body = self._post(
+            "/route",
+            {
+                "locations": [_loc(p) for p in triple],
+                "costing": "auto",
+                "units": "kilometers",
+                "directions_type": "none",
+            },
+        )
+        try:
+            first, second = (part["summary"] for part in body["trip"]["legs"])
+            return (
+                Leg(km=float(first["length"]), minutes=first["time"] / 60),
+                Leg(km=float(second["length"]), minutes=second["time"] / 60),
+            )
+        except (KeyError, TypeError, ValueError) as error:
+            raise RoutingError("Valhalla /route : réponse incomplète") from error
 
     def _matrix(self, sources: list[LatLon], targets: list[LatLon]) -> list[list[Leg]]:
         body = self._post(
@@ -126,8 +170,8 @@ class CrowFlightRouter:
     def legs_from(self, origin: LatLon, targets: list[LatLon]) -> list[Leg]:
         return [self._leg(origin, t) for t in targets]
 
-    def legs_to(self, sources: list[LatLon], dest: LatLon) -> list[Leg]:
-        return [self._leg(s, dest) for s in sources]
+    def vias(self, triples: list[Via]) -> list[tuple[Leg, Leg]]:
+        return [(self._leg(a, s), self._leg(s, b)) for a, s, b in triples]
 
 
 class FallbackRouter:
@@ -154,5 +198,5 @@ class FallbackRouter:
     def legs_from(self, origin: LatLon, targets: list[LatLon]) -> list[Leg]:
         return self._call("legs_from", origin, targets)
 
-    def legs_to(self, sources: list[LatLon], dest: LatLon) -> list[Leg]:
-        return self._call("legs_to", sources, dest)
+    def vias(self, triples: list[Via]) -> list[tuple[Leg, Leg]]:
+        return self._call("vias", triples)

@@ -13,9 +13,10 @@ from fakes import (
     station,
 )
 
+from rodlesans.geo import haversine_km
 from rodlesans.models import DayHours, Gauge, OpeningHours, Remaining
 from rodlesans.proposals import ProposalRequest, build_proposals
-from rodlesans.routing import CrowFlightRouter, Leg
+from rodlesans.routing import CrowFlightRouter, Leg, RoutingError
 
 CLOSED_ALL_WEEK = OpeningHours(
     always_open=False, days={d: DayHours(closed=True, slots=[]) for d in range(1, 8)}
@@ -161,7 +162,20 @@ def test_station_unreachable_by_road_is_dropped_even_when_urgent(idf_repo):
     assert all(math.isfinite(p.proposal.distance_km) for p in res.proposals)
 
 
-def test_detours_are_computed_for_twenty_stations_at_most():
+def test_only_the_six_best_candidates_are_refined_by_the_router():
+    class CountingRouter(CrowFlightRouter):
+        refined = 0
+
+        def vias(self, triples):
+            CountingRouter.refined = len(triples)
+            return super().vias(triples)
+
+    repo = FakeRepo([station(i, on_route(0.01 * i), 1.50 + i / 1000) for i in range(1, 31)])
+    res = build_proposals(request(HALF), repo, CountingRouter(), NOW)
+    assert CountingRouter.refined == 6 and len(res.proposals) == 3
+
+
+def test_around_the_car_distances_are_asked_for_twenty_stations_at_most():
     class CountingRouter(CrowFlightRouter):
         asked = 0
 
@@ -169,6 +183,67 @@ def test_detours_are_computed_for_twenty_stations_at_most():
             CountingRouter.asked = len(targets)
             return super().legs_from(origin, targets)
 
-    repo = FakeRepo([station(i, on_route(0.01 * i), 1.50 + i / 1000) for i in range(1, 31)])
-    res = build_proposals(request(HALF), repo, CountingRouter(), NOW)
+    repo = FakeRepo(
+        [station(i, north_west_of_paris(1 + i / 10), 1.50 + i / 1000) for i in range(1, 31)]
+    )
+    res = build_proposals(request(HALF, destination=None), repo, CountingRouter(), NOW)
     assert CountingRouter.asked == 20 and len(res.proposals) == 3
+
+
+class LimitedRouter(ExactRouter):
+    """Comme le vrai Valhalla : refuse tout calcul entre des points éloignés de plus de 150 km."""
+
+    LIMIT_KM = 150
+
+    def _check(self, a, b):
+        if haversine_km(a, b) > self.LIMIT_KM:
+            raise RoutingError("Path distance exceeds the max distance limit")
+
+    def legs_from(self, origin, targets):
+        for t in targets:
+            self._check(origin, t)
+        return super().legs_from(origin, targets)
+
+    def vias(self, triples):
+        for a, s, b in triples:
+            self._check(a, s)
+            self._check(s, b)
+        return super().vias(triples)
+
+
+def test_a_long_trip_only_asks_the_router_for_short_hops(idf_repo):
+    """Bug du 31/12/2026, trouvé contre un vrai Valhalla.
+
+    On demandait la distance de chaque station jusqu'à la destination (des centaines de km).
+    Valhalla refuse ces calculs : chaque long trajet retombait sur des distances approximatives.
+    """
+    res = build_proposals(request(HALF), idf_repo, LimitedRouter(), NOW)
+    assert ids(res) == [3, 2, 1] and res.approximate is False
+
+
+def test_urgent_trip_also_stays_within_the_router_limit(idf_repo):
+    res = build_proposals(request(EMPTY), idf_repo, LimitedRouter(), NOW)
+    assert ids(res) == [7, 8] and res.approximate is False
+
+
+def test_station_on_the_route_costs_no_detour_and_one_aside_costs_a_local_one():
+    repo = FakeRepo([station(1, on_route(0.2), 1.80), station(2, on_route(0.3, side_km=8), 1.70)])
+    res = build_proposals(request(HALF), repo, CrowFlightRouter(), NOW)
+    by_id = {p.station.id: p.proposal for p in res.proposals}
+    assert by_id[1].detour_km == pytest.approx(0, abs=0.2)
+    assert 4 < by_id[2].detour_km < 9  # quitter la route sur 8 km puis la rejoindre plus loin
+    assert by_id[2].detour_min > 0
+
+
+def test_distance_to_a_station_follows_the_route(idf_repo):
+    res = build_proposals(request(HALF), idf_repo, CrowFlightRouter(), NOW)
+    by_id = {p.station.id: p.proposal for p in res.proposals}
+    assert by_id[3].distance_km == pytest.approx(0.40 * 391.5 * 1.3, abs=3)  # 204 km par la route
+
+
+def test_savings_compare_with_the_first_station_on_the_route(idf_repo):
+    res = build_proposals(request(HALF), idf_repo, CrowFlightRouter(), NOW)
+    by_id = {p.station.id: p.proposal for p in res.proposals}
+    assert by_id[1].savings == 0  # à 20 km de Paris : la première sur la route
+    assert by_id[3].savings == pytest.approx((1.85 - 1.70) * 31.25, abs=0.05)
+    assert by_id[3].savings > by_id[2].savings > 0
