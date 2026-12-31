@@ -112,3 +112,17 @@ def test_fallback_switches_on_timeout():
     assert len(router.legs_from(PARIS, [LYON])) == 1
     assert len(router.legs_to([LYON], PARIS)) == 1
     assert router.approximate is True
+
+
+def test_after_one_failure_the_fallback_stops_asking_valhalla():
+    """Revue finale : un Valhalla qui ne répond pas ne doit coûter qu'un seul délai par requête.
+
+    Sinon trois appels (trajet, aller, retour) à 2 s chacun font dépasser les 3 secondes promises.
+    """
+    seen = []
+    router = FallbackRouter(ValhallaRouter(mock_client(503, {}, seen), "http://v", 2.0),
+                            CrowFlightRouter())  # fmt: skip
+    router.route(PARIS, LYON)
+    router.legs_from(PARIS, [LYON])
+    router.legs_to([PARIS], LYON)
+    assert len(seen) == 1

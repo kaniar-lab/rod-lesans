@@ -15,6 +15,8 @@ from rodlesans.models import Station
 
 log = logging.getLogger("rodlesans.ingest")
 DOWNLOAD_TIMEOUT_S = 120.0
+# En dessous de cette part des stations déjà connues, un flux est tenu pour tronqué.
+FULL_FEED_RATIO = 0.8
 
 
 class IngestReport(BaseModel):
@@ -24,7 +26,9 @@ class IngestReport(BaseModel):
 
 
 class _Repo(Protocol):
+    def count(self) -> int: ...
     def upsert(self, stations: list[Station]) -> int: ...
+    def remove_missing(self, seen_ids: set[int]) -> int: ...
     def record_ingest(self, report: IngestReport) -> None: ...
 
 
@@ -42,7 +46,15 @@ def ingest(repo: _Repo, client: httpx.Client, feed_url: str) -> IngestReport:
         raise ValueError("flux vide : aucun enregistrement reçu")
 
     stations = [s for s in map(parse_record, records) if s is not None]
+    known_before = repo.count()
     stored = repo.upsert(stations)
+    # Une station sortie du flux a fermé : on la retire, sauf si le flux semble tronqué.
+    if stored >= FULL_FEED_RATIO * known_before:
+        removed = repo.remove_missing({s.id for s in stations})
+        if removed:
+            log.info("stations sorties du flux retirées : %d", removed)
+    else:
+        log.warning("flux tronqué ? %d stations reçues pour %d connues", stored, known_before)
     report = IngestReport(received=len(records), stored=stored, skipped=len(records) - stored)
     repo.record_ingest(report)
     log.info("import terminé : %s", report.model_dump())
