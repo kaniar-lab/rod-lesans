@@ -94,3 +94,18 @@ def test_last_ingest_is_recorded(repo):
     repo.record_ingest(IngestReport(received=10, stored=9, skipped=1))
     assert repo.last_ingest() is not None
     assert repo.last_ingest().tzinfo is not None
+
+
+def test_remove_missing_drops_stations_and_prices_but_keeps_history(repo, make_station, conn):
+    repo.upsert([make_station(1, 48.8, 2.6, e10=1.8), make_station(2, 48.9, 2.6, e10=1.9)])
+    assert repo.count() == 2
+    assert repo.remove_missing({2}) == 1
+    assert repo.count() == 1
+    assert conn.execute("select count(*) from prices where station_id = 1").fetchone()[0] == 0
+    history = "select count(*) from price_history where station_id = 1"
+    assert conn.execute(history).fetchone()[0] == 1
+
+
+def test_remove_missing_with_nothing_seen_removes_nothing(repo, make_station):
+    repo.upsert([make_station(1, 48.8, 2.6, e10=1.8)])
+    assert repo.remove_missing(set()) == 0 and repo.count() == 1

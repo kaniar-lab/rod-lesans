@@ -127,6 +127,22 @@ class StationsRepo:
     def last_price_update(self) -> datetime | None:
         return self._conn.execute("select max(updated_at) from prices").fetchone()[0]
 
+    def count(self) -> int:
+        return self._conn.execute("select count(*) from stations").fetchone()[0]
+
+    def remove_missing(self, seen_ids: set[int]) -> int:
+        """Retire les stations absentes de `seen_ids` (sorties du flux). L'historique reste.
+
+        Une liste vide ne retire rien : on ne vide jamais la base sur un import douteux.
+        """
+        if not seen_ids:
+            return 0
+        removed = self._conn.execute(
+            "delete from stations where not (id = any(%s))", (list(seen_ids),)
+        ).rowcount
+        self._conn.commit()
+        return removed
+
     def record_ingest(self, report) -> None:
         """Note un import terminé (un `IngestReport`)."""
         self._conn.execute(

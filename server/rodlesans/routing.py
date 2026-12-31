@@ -139,11 +139,14 @@ class FallbackRouter:
         self.approximate = False
 
     def _call(self, method: str, *args):
-        try:
-            return getattr(self._primary, method)(*args)
-        except RoutingError:
-            self.approximate = True
-            return getattr(self._backup, method)(*args)
+        # Après un premier échec, on ne redemande plus rien à `primary` : un serveur
+        # d'itinéraires muet ne doit coûter qu'un seul délai d'attente par requête.
+        if not self.approximate:
+            try:
+                return getattr(self._primary, method)(*args)
+            except RoutingError:
+                self.approximate = True
+        return getattr(self._backup, method)(*args)
 
     def route(self, origin: LatLon, dest: LatLon) -> Route:
         return self._call("route", origin, dest)
