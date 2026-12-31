@@ -1,6 +1,6 @@
 """Types partagés par tout le serveur."""
 
-from datetime import datetime
+from datetime import datetime, time
 from enum import StrEnum
 from typing import Literal
 
@@ -83,3 +83,15 @@ class Proposal(BaseModel):
     detour_cost: float
     real_cost: float
     savings: float
+
+
+class DayHours(BaseModel):
+    closed: bool
+    slots: list[tuple[time, time]]
+
+
+class OpeningHours(BaseModel):
+    """Horaires d'une station. Clé de `days` : 1 = lundi … 7 = dimanche."""
+
+    always_open: bool
+    days: dict[int, DayHours]
