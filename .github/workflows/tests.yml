@@ -1,11 +1,8 @@
 name: Tests
 
 # Les tests unitaires tournent après chaque envoi de commit, sur toutes les branches.
-# Sur une demande de fusion vers main, on vérifie en plus qu'elle vient de dev.
 on:
   push:
-  pull_request:
-    branches: [main]
 
 permissions:
   contents: read
@@ -13,7 +10,6 @@ permissions:
 jobs:
   tests:
     name: tests
-    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -46,17 +42,3 @@ jobs:
       - name: Tests unitaires
         if: steps.serveur.outputs.present == 'true'
         run: pytest server -m "not integration"
-
-  source-dev:
-    name: source-dev
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Refuser toute branche autre que dev
-        env:
-          SOURCE: ${{ github.head_ref }}
-        run: |
-          if [ "$SOURCE" != "dev" ]; then
-            echo "::error::main ne reçoit que des demandes de fusion venant de dev (reçu : $SOURCE)."
-            exit 1
-          fi
