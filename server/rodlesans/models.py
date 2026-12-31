@@ -95,3 +95,20 @@ class OpeningHours(BaseModel):
 
     always_open: bool
     days: dict[int, DayHours]
+
+
+class FuelPrice(BaseModel):
+    fuel: Fuel
+    price: float
+    updated_at: datetime
+    out_of_stock: bool
+
+
+class Station(BaseModel):
+    id: int
+    position: LatLon
+    address: str
+    postcode: str
+    city: str
+    hours: OpeningHours | None
+    prices: list[FuelPrice]
