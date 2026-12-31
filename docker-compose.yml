@@ -32,5 +32,16 @@ services:
     volumes:
       - ./data/valhalla:/custom_files
 
+  ingest:
+    # Importe les prix officiels toutes les 10 minutes.
+    build: ./server
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      RODLESANS_DATABASE_URL: postgresql://rodlesans:rodlesans@db:5432/rodlesans
+    command: sh -c "while true; do python -m rodlesans.feed.ingest; sleep 600; done"
+    restart: unless-stopped
+
 volumes:
   db_data:

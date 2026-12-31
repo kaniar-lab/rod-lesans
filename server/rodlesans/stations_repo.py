@@ -127,6 +127,18 @@ class StationsRepo:
     def last_price_update(self) -> datetime | None:
         return self._conn.execute("select max(updated_at) from prices").fetchone()[0]
 
+    def record_ingest(self, report) -> None:
+        """Note un import terminé (un `IngestReport`)."""
+        self._conn.execute(
+            "insert into ingest_runs (received, stored, skipped) values (%s, %s, %s)",
+            (report.received, report.stored, report.skipped),
+        )
+        self._conn.commit()
+
+    def last_ingest(self) -> datetime | None:
+        """Heure de fin du dernier import réussi."""
+        return self._conn.execute("select max(finished_at) from ingest_runs").fetchone()[0]
+
     def _rows(self, sql: str, params: dict, fuel: Fuel) -> list[StationRow]:
         rows = []
         for sid, lat, lon, address, postcode, city, hours, price, updated_at, oos in (
