@@ -1,0 +1,23 @@
+name: Source dev
+
+# main ne reçoit que des demandes de fusion venant de dev.
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  source-dev:
+    name: source-dev
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuser toute branche autre que dev
+        env:
+          SOURCE: ${{ github.head_ref }}
+        run: |
+          if [ "$SOURCE" != "dev" ]; then
+            echo "::error::main ne reçoit que des demandes de fusion venant de dev (reçu : $SOURCE)."
+            exit 1
+          fi
