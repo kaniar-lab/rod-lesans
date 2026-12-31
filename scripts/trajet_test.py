@@ -7,6 +7,7 @@ Code de sortie 0 si les quatre contrôles du cahier des charges (§ 4.3) passent
 """
 
 import argparse
+import json
 import sys
 import time
 
@@ -33,6 +34,7 @@ def main() -> int:
         action="store_true",
         help="échoue si les distances sont approximatives (Valhalla n'a pas répondu)",
     )
+    parser.add_argument("--dump", action="store_true", help="affiche la réponse brute")
     args = parser.parse_args()
 
     failures: list[str] = []
@@ -40,6 +42,8 @@ def main() -> int:
         response = client.post("/v1/proposals", json=REQUEST)
         response.raise_for_status()
         body = response.json()
+        if args.dump:
+            print(json.dumps(body, ensure_ascii=False, indent=1))
         failures += check_proposals(body, CONSUMPTION)
 
         for p in body.get("proposals", []):

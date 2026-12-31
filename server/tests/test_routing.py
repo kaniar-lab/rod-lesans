@@ -196,3 +196,46 @@ def test_via_answer_without_two_legs_raises():
     body = {"trip": {"legs": [{"summary": {"length": 1.0, "time": 60}}]}}
     with pytest.raises(RoutingError):
         ValhallaRouter(mock_client(200, body), "http://v", 2.0).vias([(PARIS, MELUN, LYON)])
+
+
+# --- Budget de temps : une réponse en moins de 3 secondes, quoi que fasse Valhalla ---
+
+
+class FakeClock:
+    def __init__(self):
+        self.now = 100.0
+
+    def __call__(self):
+        return self.now
+
+
+def test_each_call_gets_only_the_time_left_in_the_budget():
+    seen, clock = [], FakeClock()
+    body = {"trip": {"summary": {"length": 1.0, "time": 60}, "legs": [{"shape": ""}]}}
+    client = mock_client(200, body, seen)
+    router = ValhallaRouter(client, "http://v", 2.0, budget_s=2.5, clock=clock)
+    router.route(PARIS, LYON)
+    assert seen[0].extensions["timeout"]["read"] == 2.0  # le délai habituel
+    clock.now += 1.8  # l'itinéraire a pris 1,8 s : il reste 0,7 s
+    router.route(PARIS, LYON)
+    assert seen[1].extensions["timeout"]["read"] == pytest.approx(0.7)
+
+
+def test_once_the_budget_is_spent_valhalla_is_not_asked_anymore():
+    seen, clock = [], FakeClock()
+    router = ValhallaRouter(mock_client(200, {}, seen), "http://v", 2.0, budget_s=2.5, clock=clock)
+    clock.now += 2.6
+    with pytest.raises(RoutingError):
+        router.vias([(PARIS, MELUN, LYON)])
+    with pytest.raises(RoutingError):
+        router.legs_from(PARIS, [MELUN])
+    assert seen == []
+
+
+def test_without_budget_the_usual_timeout_applies():
+    seen, clock = [], FakeClock()
+    body = {"trip": {"summary": {"length": 1.0, "time": 60}, "legs": [{"shape": ""}]}}
+    router = ValhallaRouter(mock_client(200, body, seen), "http://v", 2.0, clock=clock)
+    clock.now += 500
+    router.route(PARIS, LYON)
+    assert seen[0].extensions["timeout"]["read"] == 2.0

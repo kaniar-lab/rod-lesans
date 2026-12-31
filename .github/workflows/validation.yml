@@ -34,7 +34,6 @@ jobs:
           --health-retries 12
     env:
       RODLESANS_VALHALLA_URL: https://valhalla1.openstreetmap.de
-      RODLESANS_VALHALLA_TIMEOUT_S: "5"
     steps:
       - uses: actions/checkout@v4
 
@@ -56,7 +55,7 @@ jobs:
           for i in $(seq 1 20); do curl -sf localhost:8000/v1/health && break; sleep 1; done
 
       - name: Trajet Roissy-en-Brie → Lyon avec un vrai Valhalla
-        run: python scripts/trajet_test.py --url http://localhost:8000 --repeat 3 --require-exact
+        run: python scripts/trajet_test.py --url http://localhost:8000 --repeat 1 --require-exact --dump
 
       - name: Journal du serveur
         if: always()

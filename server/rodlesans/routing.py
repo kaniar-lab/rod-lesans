@@ -7,6 +7,8 @@ par une station).
 """
 
 import math
+import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from typing import Protocol
 
@@ -59,17 +61,35 @@ def _loc(p: LatLon) -> dict[str, float]:
 class ValhallaRouter:
     approximate = False
 
-    def __init__(self, client: httpx.Client, base_url: str, timeout_s: float):
+    def __init__(
+        self,
+        client: httpx.Client,
+        base_url: str,
+        timeout_s: float,
+        budget_s: float | None = None,
+        clock: Callable[[], float] = time.monotonic,
+    ):
+        """`budget_s` : temps total accordé à Valhalla sur la vie de ce routeur (une requête)."""
         self._client = client
         self._base_url = base_url.rstrip("/")
         self._timeout_s = timeout_s
+        self._clock = clock
+        self._deadline = None if budget_s is None else clock() + budget_s
+
+    def _time_left(self) -> float:
+        if self._deadline is None:
+            return self._timeout_s
+        return min(self._timeout_s, self._deadline - self._clock())
 
     def _post(self, path: str, payload: dict) -> dict:
+        timeout = self._time_left()
+        if timeout <= 0:
+            raise RoutingError(f"Valhalla {path} : budget de temps épuisé")
         try:
             response = self._client.post(
                 f"{self._base_url}{path}",
                 json=payload,
-                timeout=self._timeout_s,
+                timeout=timeout,
                 headers={"User-Agent": USER_AGENT},
             )
             response.raise_for_status()
