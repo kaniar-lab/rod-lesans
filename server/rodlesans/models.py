@@ -25,8 +25,8 @@ class Gauge(StrEnum):
 
 
 class LatLon(BaseModel):
-    lat: float
-    lon: float
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
 
 
 class Vehicle(BaseModel):
