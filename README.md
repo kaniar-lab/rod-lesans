@@ -15,17 +15,19 @@ Un projet [kaniar-lab](https://github.com/kaniar-lab) — *Kod an kaniar, partaz
 
 ## État du projet
 
-En conception. Rien n'est encore utilisable.
+Le serveur de l'étape 1 fonctionne. L'application n'existe pas encore.
 
 | Étape | Contenu | État |
 |---|---|---|
-| 1 | Stations, autonomie, coût réel, ouverture dans Maps / Waze / Plans | À construire |
+| 1 | Stations, autonomie, coût réel, ouverture dans Maps / Waze / Plans | Serveur fait, application à construire |
 | 2 | Guidage maison, trafic, alertes | Exploré |
 | 3 | Android Auto | Plus tard |
 | 4 | iPhone | Plus tard |
 | 5 | CarPlay | Plus tard |
 
-Le détail est dans le [cahier des charges](docs/cahier-des-charges.md).
+- [Cahier des charges](docs/cahier-des-charges.md)
+- [Serveur : lancement et fonctionnement](server/README.md)
+- [Règles de travail](CONTRIBUTING.md)
 
 ## Technique
 

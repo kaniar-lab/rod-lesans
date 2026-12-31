@@ -31,5 +31,6 @@ Pour chaque bug recensé :
 cd server
 pip install -e ".[dev]"
 ruff check .
-pytest -m "not integration"
+pytest -m "not integration"      # tests unitaires
+docker compose up -d db && pytest -m integration   # tests avec la base
 ```
