@@ -159,12 +159,33 @@ def test_real_distance_limit_error_raises_routing_error():
         router.legs_from(PARIS, [LYON])
 
 
-def test_requests_skip_turn_by_turn_and_name_the_app():
+def test_requests_name_the_app_and_ask_for_no_spoken_instructions():
     seen = []
-    body = {"trip": {"summary": {"length": 1.0, "time": 60}, "legs": [{"shape": ""}]}}
-    ValhallaRouter(mock_client(200, body, seen), "http://v", 2.0).route(PARIS, LYON)
+    router = ValhallaRouter(mock_client(200, real("route_via.json"), seen), "http://v", 2.0)
+    router.vias([(PARIS, MELUN, LYON)])
+    router.route(PARIS, LYON)
     assert json.loads(seen[0].content)["directions_type"] == "none"
-    assert seen[0].headers["user-agent"].startswith("rod-lesans/")
+    assert json.loads(seen[1].content)["directions_type"] == "maneuvers"  # pour les durées
+    assert all(r.headers["user-agent"].startswith("rod-lesans/") for r in seen)
+
+
+def test_real_long_route_gives_a_time_profile():
+    """Le long d'un trajet, la vitesse change : 27 km/h en ville, 110 sur l'autoroute."""
+    router = ValhallaRouter(mock_client(200, real("route_long.json")), "http://v", 2.0)
+    r = router.route(PARIS, LYON)
+    assert r.leg.km == 466.75 and r.leg.minutes == pytest.approx(285.1, abs=0.1)
+    assert r.profile[0] == (0.0, 0.0)
+    assert r.profile[-1][0] == pytest.approx(466.75, abs=0.05)
+    assert r.profile[-1][1] == pytest.approx(285.1, abs=0.1)
+    kms = [km for km, _ in r.profile]
+    assert kms == sorted(kms) and len(r.profile) == 30  # 29 manœuvres
+    slow_start = next(minutes for km, minutes in r.profile if km >= 4.0)
+    assert slow_start == pytest.approx(8.5, abs=0.2)  # 4,3 km en 8,5 min : la sortie de ville
+
+
+def test_route_without_maneuvers_has_no_profile():
+    body = {"trip": {"summary": {"length": 465.2, "time": 16200}, "legs": [{"shape": ""}]}}
+    assert ValhallaRouter(mock_client(200, body), "http://v", 2.0).route(PARIS, LYON).profile == []
 
 
 def test_vias_keep_the_order_of_the_stations():

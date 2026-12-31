@@ -39,6 +39,9 @@ class Route(BaseModel):
     leg: Leg
     line: list[LatLon]
     approximate: bool
+    # Temps de passage le long du trajet : (km depuis le départ, minutes depuis le départ).
+    # Vide quand le routeur ne le connaît pas : on suppose alors une vitesse constante.
+    profile: list[tuple[float, float]] = []
 
 
 class Router(Protocol):
@@ -107,16 +110,18 @@ class ValhallaRouter:
                 "locations": [_loc(origin), _loc(dest)],
                 "costing": "auto",
                 "units": "kilometers",
-                "directions_type": "none",  # pas de consignes de guidage : réponse plus légère
+                # Les manœuvres donnent la durée de chaque tronçon, sans les consignes parlées.
+                "directions_type": "maneuvers",
             },
         )
         try:
             trip = body["trip"]
             leg = Leg(km=float(trip["summary"]["length"]), minutes=trip["summary"]["time"] / 60)
             line = [p for part in trip["legs"] for p in decode_polyline6(part["shape"])]
+            profile = _profile(trip["legs"])
         except (KeyError, TypeError, ValueError) as error:
             raise RoutingError("Valhalla /route : réponse incomplète") from error
-        return Route(leg=leg, line=line, approximate=False)
+        return Route(leg=leg, line=line, approximate=False, profile=profile)
 
     def legs_from(self, origin: LatLon, targets: list[LatLon]) -> list[Leg]:
         if not targets:
@@ -165,6 +170,16 @@ class ValhallaRouter:
         if len(rows) != len(sources) or any(len(row) != len(targets) for row in rows):
             raise RoutingError("Valhalla /sources_to_targets : taille inattendue")
         return rows
+
+
+def _profile(legs: list[dict]) -> list[tuple[float, float]]:
+    """Temps de passage cumulés, d'après la longueur et la durée de chaque manœuvre."""
+    marks = [(0.0, 0.0)]
+    for part in legs:
+        for maneuver in part.get("maneuvers", []):
+            km, minutes = marks[-1]
+            marks.append((km + float(maneuver["length"]), minutes + maneuver["time"] / 60))
+    return marks if len(marks) > 1 else []
 
 
 def _cell(cell: dict) -> Leg:

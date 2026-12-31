@@ -8,6 +8,7 @@ On ne demande ainsi au calcul d'itinéraire que le trajet principal et de courts
 locaux, les seuls qu'un serveur Valhalla accepte toujours.
 """
 
+import bisect
 import math
 from datetime import datetime, timedelta
 from typing import Protocol
@@ -162,7 +163,25 @@ class _Trip:
         # Le tracé d'un vrai itinéraire a la longueur de la route (rapport 1). Le tracé de
         # repli est une ligne droite, plus courte que la route estimée (rapport 1,3).
         self.road_per_line = direct.leg.km / self.line_km if self.line_km > 0 else 1.0
-        self.minutes_per_km = direct.leg.minutes / direct.leg.km
+        self._minutes_per_km = direct.leg.minutes / direct.leg.km
+        self._profile_km = [km for km, _ in direct.profile]
+        self._profile_min = [minutes for _, minutes in direct.profile]
+
+    def minutes_at(self, road_km: float) -> float:
+        """Minutes écoulées depuis le départ après `road_km` de route.
+
+        Suit le profil du trajet (lent en ville, rapide sur autoroute) quand il est connu.
+        """
+        if not self._profile_km:
+            return road_km * self._minutes_per_km
+        if road_km <= 0:
+            return 0.0
+        if road_km >= self._profile_km[-1]:
+            return self._profile_min[-1]
+        index = bisect.bisect_left(self._profile_km, road_km)
+        km0, km1 = self._profile_km[index - 1], self._profile_km[index]
+        min0, min1 = self._profile_min[index - 1], self._profile_min[index]
+        return min1 if km1 == km0 else min0 + (min1 - min0) * (road_km - km0) / (km1 - km0)
 
 
 def _around_the_car(
@@ -214,7 +233,7 @@ def _along_the_trip(
             _Found(
                 row=row,
                 distance_km=distance_km,
-                minutes=on_trip_km * trip.minutes_per_km + hop_min,
+                minutes=trip.minutes_at(on_trip_km) + hop_min,
                 detour_km=2 * hop_km,
                 detour_min=2 * hop_min,
                 along_line_km=along_line_km,
@@ -246,6 +265,7 @@ def _refine(found: list[_Found], router: Router, trip: _Trip, autonomy: Autonomy
             continue
         before_km = before * trip.road_per_line
         direct_km = (after - before) * trip.road_per_line
+        direct_min = trip.minutes_at(before_km + direct_km) - trip.minutes_at(before_km)
         distance_km = before_km + to_station.km
         if not autonomy.urgent and distance_km > autonomy.safe_range_km:
             continue
@@ -253,11 +273,9 @@ def _refine(found: list[_Found], router: Router, trip: _Trip, autonomy: Autonomy
             f.model_copy(
                 update={
                     "distance_km": distance_km,
-                    "minutes": before_km * trip.minutes_per_km + to_station.minutes,
+                    "minutes": trip.minutes_at(before_km) + to_station.minutes,
                     "detour_km": max(to_station.km + onward.km - direct_km, 0.0),
-                    "detour_min": max(
-                        to_station.minutes + onward.minutes - direct_km * trip.minutes_per_km, 0.0
-                    ),
+                    "detour_min": max(to_station.minutes + onward.minutes - direct_min, 0.0),
                 }
             )
         )

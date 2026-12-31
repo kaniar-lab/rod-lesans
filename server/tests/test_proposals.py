@@ -16,7 +16,7 @@ from fakes import (
 from rodlesans.geo import haversine_km
 from rodlesans.models import DayHours, Gauge, OpeningHours, Remaining
 from rodlesans.proposals import ProposalRequest, build_proposals
-from rodlesans.routing import CrowFlightRouter, Leg, RoutingError
+from rodlesans.routing import CrowFlightRouter, Leg, Route, RoutingError
 
 CLOSED_ALL_WEEK = OpeningHours(
     always_open=False, days={d: DayHours(closed=True, slots=[]) for d in range(1, 8)}
@@ -247,3 +247,25 @@ def test_savings_compare_with_the_first_station_on_the_route(idf_repo):
     assert by_id[1].savings == 0  # à 20 km de Paris : la première sur la route
     assert by_id[3].savings == pytest.approx((1.85 - 1.70) * 31.25, abs=0.05)
     assert by_id[3].savings > by_id[2].savings > 0
+
+
+def test_detour_minutes_use_the_real_speed_of_that_part_of_the_trip():
+    """Trouvé contre un vrai Valhalla : à la vitesse moyenne du trajet (autoroute comprise),
+    un passage par une station de sortie de ville affichait 20 minutes de détour au lieu de 0."""
+
+    class SlowStartRouter(CrowFlightRouter):
+        def route(self, origin, dest):
+            r = super().route(origin, dest)
+            # Les 50 premiers km prennent 2 heures (ville), le reste file à 130 km/h.
+            total_min = 120.0 + (r.leg.km - 50.0) / 130 * 60
+            profile = [(0.0, 0.0), (50.0, 120.0), (r.leg.km, total_min)]
+            return Route(
+                leg=Leg(km=r.leg.km, minutes=total_min),
+                line=r.line,
+                approximate=True,
+                profile=profile,
+            )
+
+    repo = FakeRepo([station(1, on_route(0.05), 1.80)])  # à 26 km par la route, dessus
+    [p] = build_proposals(request(HALF), repo, SlowStartRouter(), NOW).proposals
+    assert p.proposal.detour_min == 0
