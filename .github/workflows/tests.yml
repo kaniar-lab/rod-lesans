@@ -74,3 +74,15 @@ jobs:
 
       - name: Tests avec la base PostGIS
         run: pytest server -m integration
+
+  image:
+    name: image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Construire l'image du serveur
+        run: docker build -t rodlesans-server server
+
+      - name: Vérifier que l'image démarre
+        run: docker run --rm rodlesans-server python -c "import rodlesans.api, rodlesans.feed.ingest; print('ok')"
