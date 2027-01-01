@@ -153,3 +153,13 @@ def test_position_is_not_logged(client, caplog):
         client.post("/v1/proposals", json=BODY)
         client.post("/v1/stations/nearby", json=NEARBY)
     assert "48.8566" not in caplog.text and "2.3522" not in caplog.text
+
+
+def test_value_of_time_is_optional_and_bounded(client):
+    plain = client.post("/v1/proposals", json=BODY).json()
+    assert all(p["time_cost"] == 0 for p in plain["proposals"])
+    timed = client.post("/v1/proposals", json={**BODY, "time_value_eur_per_hour": 12})
+    assert timed.status_code == 200 and "time_cost" in timed.json()["proposals"][0]
+    for bad in (-1, 500, "beaucoup"):
+        r = client.post("/v1/proposals", json={**BODY, "time_value_eur_per_hour": bad})
+        assert r.status_code == 422

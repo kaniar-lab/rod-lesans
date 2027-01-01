@@ -41,6 +41,8 @@ Exemple de demande :
 }
 ```
 
+Champ facultatif : `"time_value_eur_per_hour": 12` pour tenir compte du temps de détour.
+
 `remaining` accepte trois formes : `{"kind": "km", "value": 150}`, `{"kind": "minutes", "value": 90}`, ou une jauge parmi `FULL`, `THREE_QUARTERS`, `HALF`, `QUARTER`, `RESERVE`.
 
 ## Réglages
@@ -61,6 +63,7 @@ Exemple de demande :
 - **Détour** : il se mesure localement. Entre un point du trajet 15 km avant la station et un point 15 km après, on compare le passage par la station au trajet direct, en kilomètres et en minutes. Les minutes suivent la vraie vitesse de cette partie du trajet (ville ou autoroute).
 - **Coût réel** : prix × litres à mettre + litres du détour × prix.
 - **Économie** : écart avec la première station sur la route, celle où l'on se serait arrêté sans y réfléchir. C'est la plus proche parmi celles qui demandent moins de 3 km de détour.
+- **Temps de détour (option)** : par défaut, seul l'argent compte. Si la demande donne `time_value_eur_per_hour` (ce que vaut une heure du conducteur, de 0 à 100 €), chaque minute de détour pèse dans le classement. Le coût réel et l'économie affichés ne changent pas ; `time_cost` indique la valeur du temps de détour.
 - **Prix anciens** : au-delà de 3 jours, le prix est signalé et pénalisé de 2 % au classement.
 - **Mode urgent** : sous 5 km d'autonomie sûre, on propose les stations les plus proches, sans regarder le prix.
 - **Stations écartées** : en rupture, hors de portée, ou fermées à l'heure d'arrivée. Des horaires inconnus ne font pas écarter une station.
@@ -96,7 +99,6 @@ Pour relancer la validation : onglet Actions de GitHub, tâche « Validation ».
 ## Limites connues
 
 - **Notre propre Valhalla n'a jamais tourné.** Le serveur a été validé contre le serveur public de démonstration, qui n'est pas fait pour un usage régulier. Le service `valhalla` de Docker Compose n'a pas encore été lancé.
-- **Le temps de détour n'entre pas dans le classement** : une station moins chère d'un centime passe devant, même avec dix minutes de détour en plus.
 - **La Réunion et les autres DOM ne sont pas dans le flux officiel** (0 station au 31 décembre 2026).
 - **Les dates du flux** sont étiquetées UTC mais sont en heure de Paris. Le serveur les lit comme telles.
 - **Une connexion à la base par requête** : suffisant pour démarrer, à remplacer par un groupe de connexions si le trafic monte.

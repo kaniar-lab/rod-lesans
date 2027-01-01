@@ -269,3 +269,13 @@ def test_detour_minutes_use_the_real_speed_of_that_part_of_the_trip():
     repo = FakeRepo([station(1, on_route(0.05), 1.80)])  # à 26 km par la route, dessus
     [p] = build_proposals(request(HALF), repo, SlowStartRouter(), NOW).proposals
     assert p.proposal.detour_min == 0
+
+
+def test_value_of_time_is_an_option_of_the_request():
+    stations = [station(1, on_route(0.2), 1.80), station(2, on_route(0.3, side_km=8), 1.70)]
+    plain = build_proposals(request(HALF), FakeRepo(stations), CrowFlightRouter(), NOW)
+    assert ids(plain) == [2, 1]  # 10 centimes de moins valent bien 6 km de détour
+    hurried = request(HALF).model_copy(update={"time_value_eur_per_hour": 30.0})
+    timed = build_proposals(hurried, FakeRepo(stations), CrowFlightRouter(), NOW)
+    assert ids(timed) == [1, 2]  # mais pas 6 minutes, pour qui compte son temps à 30 €/h
+    assert timed.proposals[1].proposal.time_cost > 2
