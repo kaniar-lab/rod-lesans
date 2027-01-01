@@ -111,3 +111,41 @@ def test_savings_reference_can_be_given_from_a_wider_set_of_stations():
     assert reference == pytest.approx(80.00)
     props = rank(others, CAR, 40, NOW, reference=reference)
     assert all(p.savings == pytest.approx(11.90, abs=0.01) for p in props)
+
+
+# --- Option : compter le temps de détour -------------------------------------------
+
+
+def two_close_calls():
+    cheaper_but_slow = cand(1, 1.835, 4.3, 12.5)  # un centime de moins, 12,5 min de détour
+    quick = cand(2, 1.846, 0.0, 5.0)
+    return [cheaper_but_slow, quick]
+
+
+def test_by_default_detour_time_does_not_count():
+    props = rank(two_close_calls(), CAR, 43.75, NOW)
+    assert [p.station_id for p in props] == [1, 2]
+    assert all(p.time_cost == 0 for p in props)
+
+
+def test_with_a_value_of_time_the_quicker_station_wins():
+    props = rank(two_close_calls(), CAR, 43.75, NOW, time_value_eur_per_hour=12)
+    assert [p.station_id for p in props] == [2, 1]
+    assert props[0].time_cost == 1.00 and props[1].time_cost == 2.50  # 5 min et 12,5 min à 12 €/h
+
+
+def test_value_of_time_changes_the_order_but_not_the_money_spent():
+    plain = {p.station_id: p for p in rank(two_close_calls(), CAR, 43.75, NOW)}
+    timed = {p.station_id: p for p in rank(two_close_calls(), CAR, 43.75, NOW,
+                                           time_value_eur_per_hour=12)}  # fmt: skip
+    for sid in (1, 2):
+        assert timed[sid].real_cost == plain[sid].real_cost
+        assert timed[sid].savings == plain[sid].savings
+
+
+def test_value_of_time_is_ignored_when_urgent():
+    props = rank(
+        [cand(1, 1.8, 0, 30, distance_km=2), cand(2, 1.8, 0, 0, distance_km=9)],
+        CAR, 40, NOW, urgent=True, time_value_eur_per_hour=60,
+    )  # fmt: skip
+    assert [p.station_id for p in props] == [1, 2]

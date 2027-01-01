@@ -112,6 +112,7 @@ class ProposalOut(BaseModel):
     detour_cost: float
     real_cost: float
     savings: float
+    time_cost: float
 
 
 class ProposalsOut(BaseModel):

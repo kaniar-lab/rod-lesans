@@ -41,11 +41,15 @@ def rank(
     urgent: bool = False,
     limit: int = 3,
     reference: float | None = None,
+    time_value_eur_per_hour: float = 0.0,
 ) -> list[Proposal]:
     """Classe les candidates par coût réel (ou par distance en mode urgent).
 
     Les économies se mesurent par rapport à `reference`, le coût à la première station sur
     la route (voir `reference_cost`). Sans `reference`, elle est cherchée parmi les candidates.
+
+    `time_value_eur_per_hour` est une option du conducteur : chaque minute de détour pèse
+    alors dans le classement. L'argent dépensé (`real_cost`, `savings`) ne change pas.
     """
     if not candidates:
         return []
@@ -56,13 +60,14 @@ def rank(
     for c in candidates:
         fill_cost, detour_cost = _real_cost(c, vehicle, liters_to_fill)
         age_h = (now - c.price_updated_at).total_seconds() / 3600
-        costed.append((c, fill_cost, detour_cost, fill_cost + detour_cost, age_h))
+        time_cost = c.detour_min * time_value_eur_per_hour / 60
+        costed.append((c, fill_cost, detour_cost, fill_cost + detour_cost, age_h, time_cost))
 
     def sort_key(x):
-        c, _, _, real, age_h = x
+        c, _, _, real, age_h, time_cost = x
         if urgent:
             return c.distance_km
-        return real * STALE_PENALTY if age_h > STALE_AFTER_H else real
+        return (real * STALE_PENALTY if age_h > STALE_AFTER_H else real) + time_cost
 
     return [
         Proposal(
@@ -77,6 +82,9 @@ def rank(
             detour_cost=round(detour_cost, 2),
             real_cost=round(real, 2),
             savings=round(reference - real, 2),
+            time_cost=round(time_cost, 2),
         )
-        for c, fill_cost, detour_cost, real, age_h in sorted(costed, key=sort_key)[:limit]
+        for c, fill_cost, detour_cost, real, age_h, time_cost in sorted(costed, key=sort_key)[
+            :limit
+        ]
     ]
