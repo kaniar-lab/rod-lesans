@@ -220,7 +220,7 @@ Ce chapitre n'est pas un avis juridique. Il liste les points à faire vérifier 
 2. **Licence** : GPL v3, décidé le 31 décembre 2026.
 3. **Hébergement** : petit hébergeur, décidé le 31 décembre 2026. Fournisseur à choisir.
 4. **La Réunion** : les prix y sont-ils dans le flux officiel, et quel intérêt si les prix sont encadrés ?
-5. **Valeur du temps** : faut-il compter les minutes de détour dans le coût réel ?
+5. **Valeur du temps** : en option, décidé le 1er janvier 2027. Par défaut seul l'argent compte ; le conducteur peut activer la prise en compte du temps de détour. L'option doit rester discrète.
 
 ## 12. Sources
 

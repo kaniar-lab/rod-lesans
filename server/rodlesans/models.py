@@ -83,6 +83,9 @@ class Proposal(BaseModel):
     detour_cost: float
     real_cost: float
     savings: float
+    # Valeur du temps de détour, quand le conducteur a choisi de la compter (0 sinon).
+    # Elle sert au classement ; elle n'entre ni dans `real_cost` ni dans `savings`.
+    time_cost: float = 0.0
 
 
 class DayHours(BaseModel):

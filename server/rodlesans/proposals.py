@@ -13,7 +13,7 @@ import math
 from datetime import datetime, timedelta
 from typing import Protocol
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from rodlesans.autonomy import compute_autonomy
 from rodlesans.cost import rank, reference_cost
@@ -49,6 +49,8 @@ class ProposalRequest(BaseModel):
     destination: LatLon | None = None
     vehicle: Vehicle
     remaining: Remaining
+    # Option : ce que vaut une heure du conducteur, en euros. À 0, seul l'argent compte.
+    time_value_eur_per_hour: float = Field(default=0.0, ge=0, le=100)
 
 
 class StationProposal(BaseModel):
@@ -139,6 +141,7 @@ def build_proposals(
         urgent=autonomy.urgent,
         limit=MAX_PROPOSALS,
         reference=reference,
+        time_value_eur_per_hour=req.time_value_eur_per_hour,
     )
     return result(
         [
@@ -302,5 +305,6 @@ def _rank(
         now,
         urgent=autonomy.urgent,
         limit=limit,
+        time_value_eur_per_hour=req.time_value_eur_per_hour,
     )
     return [by_id[p.station_id] for p in ranked]
