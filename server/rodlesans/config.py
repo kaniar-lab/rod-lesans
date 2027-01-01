@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     valhalla_url: str = "http://localhost:8002"
     feed_url: str = FEED_URL
     valhalla_timeout_s: float = 2.0
+    # Temps total accordé à Valhalla par requête ; au-delà, on finit à vol d'oiseau.
+    valhalla_budget_s: float = 2.5
 
 
 @lru_cache

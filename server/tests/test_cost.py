@@ -33,14 +33,6 @@ def test_far_cheap_station_can_lose_to_near_one():
     assert [p.station_id for p in rank([far, near], CAR, 40, NOW)] == [1, 2]
 
 
-def test_savings_are_relative_to_smallest_detour():
-    ref = cand(1, 1.900, 0, 0)
-    best = cand(2, 1.750, 3, 4)
-    props = {p.station_id: p for p in rank([ref, best], CAR, 40, NOW)}
-    assert props[1].savings == 0
-    assert props[2].savings == pytest.approx(5.69, abs=0.01)
-
-
 def test_stale_price_is_flagged_and_penalized():
     fresh = cand(1, 1.800, 0, 0)
     old = cand(2, 1.790, 0, 0, age_h=100)  # moins cher mais vieux de 4 jours
@@ -70,15 +62,52 @@ def test_limit_and_empty():
     assert len(rank([cand(i, 1.8, i, i) for i in range(1, 8)], CAR, 40, NOW)) == 3
 
 
-def test_savings_reference_is_kept_even_when_it_is_cut_from_the_top_three():
-    ref = cand(9, 2.000, 0, 0)  # la plus chère, mais sans détour : c'est la référence
-    others = [cand(i, 1.700, 1, i) for i in range(1, 4)]
-    props = rank([ref, *others], CAR, 40, NOW)
-    assert 9 not in [p.station_id for p in props]
-    assert all(p.savings == pytest.approx(11.90, abs=0.01) for p in props)
-
-
 def test_amounts_are_rounded_to_cents_in_output():
     [p] = rank([cand(1, 1.799, 3.3, 4)], CAR, 40, NOW)
     for amount in (p.fill_cost, p.detour_cost, p.real_cost, p.savings):
         assert amount == round(amount, 2)
+
+
+# --- Économie : par rapport à la première station sur la route ---------------------
+
+
+def test_savings_compare_with_the_first_station_on_the_way():
+    first = cand(1, 1.900, 0.5, 1, distance_km=5)  # la première sur la route : la référence
+    cheaper_later = cand(2, 1.750, 1, 1, distance_km=60)
+    props = {p.station_id: p for p in rank([first, cheaper_later], CAR, 40, NOW)}
+    assert props[1].savings == 0
+    assert props[2].savings == pytest.approx(5.95, abs=0.01)  # 76,06 − 70,11
+
+
+def test_a_station_with_a_real_detour_is_not_the_reference():
+    off_road = cand(1, 1.600, 12, 14, distance_km=3)  # la plus proche, mais 12 km de détour
+    on_the_way = cand(2, 1.900, 0, 0, distance_km=20)
+    props = {p.station_id: p for p in rank([off_road, on_the_way], CAR, 40, NOW)}
+    assert props[2].savings == 0
+    assert props[1].savings > 0
+
+
+def test_without_any_station_on_the_way_the_nearest_is_the_reference():
+    near = cand(1, 1.900, 10, 12, distance_km=4)
+    far = cand(2, 1.700, 15, 18, distance_km=30)
+    props = {p.station_id: p for p in rank([near, far], CAR, 40, NOW)}
+    assert props[1].savings == 0
+
+
+def test_reference_does_not_depend_on_the_order_of_candidates():
+    a, b = cand(1, 1.900, 0, 0, distance_km=5), cand(2, 1.800, 0, 0, distance_km=5)
+    forward = {p.station_id: p.savings for p in rank([a, b], CAR, 40, NOW)}
+    backward = {p.station_id: p.savings for p in rank([b, a], CAR, 40, NOW)}
+    assert forward == backward
+
+
+def test_savings_reference_can_be_given_from_a_wider_set_of_stations():
+    """La référence peut être une station qui ne fait pas partie des candidates classées."""
+    from rodlesans.cost import reference_cost
+
+    first_on_the_way = cand(9, 2.000, 0, 0, distance_km=2)
+    others = [cand(i, 1.700, 1, i, distance_km=20 + i) for i in range(1, 4)]
+    reference = reference_cost([first_on_the_way, *others], CAR, 40)
+    assert reference == pytest.approx(80.00)
+    props = rank(others, CAR, 40, NOW, reference=reference)
+    assert all(p.savings == pytest.approx(11.90, abs=0.01) for p in props)

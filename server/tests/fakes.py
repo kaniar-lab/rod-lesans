@@ -3,7 +3,7 @@
 import math
 from datetime import UTC, datetime, timedelta
 
-from rodlesans.geo import haversine_km
+from rodlesans.geo import cumulative_km, haversine_km, project_on_line
 from rodlesans.models import Fuel, FuelPrice, LatLon, Station, Vehicle
 from rodlesans.stations_repo import StationRow
 
@@ -37,16 +37,6 @@ def station(sid, position, price, hours=None, age_h=1):
     )  # fmt: skip
 
 
-def distance_to_line_km(p, line):
-    """Distance d'un point à une ligne brisée, par échantillonnage fin (suffisant en test)."""
-    best = min(haversine_km(p, q) for q in line)
-    for a, b in zip(line, line[1:], strict=False):
-        for i in range(1, 400):
-            q = LatLon(lat=a.lat + (b.lat - a.lat) * i / 400, lon=a.lon + (b.lon - a.lon) * i / 400)
-            best = min(best, haversine_km(p, q))
-    return best
-
-
 class FakeRepo:
     def __init__(self, stations):
         self.stations = stations
@@ -64,7 +54,20 @@ class FakeRepo:
 
     def along(self, line, corridor_km, fuel):
         self.corridors_asked.append(corridor_km)
-        return self._rows(lambda s: distance_to_line_km(s.position, line) <= corridor_km)
+        cumulative = cumulative_km(line)
+        rows = []
+        for s in self.stations:
+            along, aside = project_on_line(s.position, line, cumulative)
+            if aside <= corridor_km:
+                rows.append(
+                    StationRow(
+                        station=s,
+                        price=s.prices[0],
+                        along_fraction=along / cumulative[-1] if cumulative[-1] else 0.0,
+                        offset_km=aside,
+                    )
+                )
+        return sorted(rows, key=lambda r: (r.price.price, r.station.id))
 
     def last_price_update(self):
         dates = [s.prices[0].updated_at for s in self.stations]

@@ -1,0 +1,243 @@
+{
+ "trip": {
+  "summary": {
+   "has_time_restrictions": true,
+   "has_toll": true,
+   "has_highway": true,
+   "has_ferry": false,
+   "min_lat": 45.748234,
+   "min_lon": 2.59393,
+   "max_lat": 48.791515,
+   "max_lon": 4.919873,
+   "time": 17105.337,
+   "length": 466.75,
+   "cost": 17508.05
+  },
+  "units": "kilometers",
+  "status": 0,
+  "status_message": "Found route between points",
+  "legs": [
+   {
+    "summary": {
+     "has_time_restrictions": true,
+     "has_toll": true,
+     "has_highway": true,
+     "has_ferry": false,
+     "min_lat": 45.748234,
+     "min_lon": 2.59393,
+     "max_lat": 48.791515,
+     "max_lon": 4.919873,
+     "time": 17105.337,
+     "length": 466.75,
+     "cost": 17508.05
+    },
+    "shape": "_izlhA~rlgdF_c`|@_c`|@",
+    "maneuvers": [
+     {
+      "type": 2,
+      "time": 5.845,
+      "length": 0.025,
+      "begin_shape_index": 0,
+      "end_shape_index": 2
+     },
+     {
+      "type": 15,
+      "time": 14.974,
+      "length": 0.043,
+      "begin_shape_index": 2,
+      "end_shape_index": 5
+     },
+     {
+      "type": 15,
+      "time": 38.282,
+      "length": 0.375,
+      "begin_shape_index": 5,
+      "end_shape_index": 47
+     },
+     {
+      "type": 26,
+      "time": 15.679,
+      "length": 0.069,
+      "begin_shape_index": 47,
+      "end_shape_index": 74
+     },
+     {
+      "type": 27,
+      "time": 27.523,
+      "length": 0.386,
+      "begin_shape_index": 74,
+      "end_shape_index": 103
+     },
+     {
+      "type": 15,
+      "time": 18.462,
+      "length": 0.256,
+      "begin_shape_index": 103,
+      "end_shape_index": 129
+     },
+     {
+      "type": 26,
+      "time": 2.967,
+      "length": 0.02,
+      "begin_shape_index": 129,
+      "end_shape_index": 133
+     },
+     {
+      "type": 27,
+      "time": 40.889,
+      "length": 0.556,
+      "begin_shape_index": 133,
+      "end_shape_index": 164
+     },
+     {
+      "type": 26,
+      "time": 12.518,
+      "length": 0.068,
+      "begin_shape_index": 164,
+      "end_shape_index": 188
+     },
+     {
+      "type": 27,
+      "time": 258.912,
+      "length": 1.94,
+      "begin_shape_index": 188,
+      "end_shape_index": 248
+     },
+     {
+      "type": 26,
+      "time": 13.355,
+      "length": 0.078,
+      "begin_shape_index": 248,
+      "end_shape_index": 257
+     },
+     {
+      "type": 27,
+      "time": 60.625,
+      "length": 0.454,
+      "begin_shape_index": 257,
+      "end_shape_index": 281
+     },
+     {
+      "type": 26,
+      "time": 23.856,
+      "length": 0.129,
+      "begin_shape_index": 281,
+      "end_shape_index": 304
+     },
+     {
+      "type": 27,
+      "time": 3.093,
+      "length": 0.023,
+      "begin_shape_index": 304,
+      "end_shape_index": 306
+     },
+     {
+      "type": 20,
+      "time": 604.626,
+      "length": 14.909,
+      "begin_shape_index": 306,
+      "end_shape_index": 614
+     },
+     {
+      "type": 24,
+      "time": 234.219,
+      "length": 6.676,
+      "begin_shape_index": 614,
+      "end_shape_index": 694
+     },
+     {
+      "type": 23,
+      "time": 2319.827,
+      "length": 64.867,
+      "begin_shape_index": 694,
+      "end_shape_index": 1294
+     },
+     {
+      "type": 23,
+      "time": 913.305,
+      "length": 27.902,
+      "begin_shape_index": 1294,
+      "end_shape_index": 1577
+     },
+     {
+      "type": 21,
+      "time": 84.934,
+      "length": 1.088,
+      "begin_shape_index": 1577,
+      "end_shape_index": 1616
+     },
+     {
+      "type": 24,
+      "time": 9052.227,
+      "length": 271.318,
+      "begin_shape_index": 1616,
+      "end_shape_index": 7642
+     },
+     {
+      "type": 24,
+      "time": 1770.822,
+      "length": 49.041,
+      "begin_shape_index": 7642,
+      "end_shape_index": 8236
+     },
+     {
+      "type": 24,
+      "time": 1000.59,
+      "length": 23.684,
+      "begin_shape_index": 8236,
+      "end_shape_index": 8554
+     },
+     {
+      "type": 20,
+      "time": 77.349,
+      "length": 0.462,
+      "begin_shape_index": 8554,
+      "end_shape_index": 8574
+     },
+     {
+      "type": 24,
+      "time": 39.527,
+      "length": 0.219,
+      "begin_shape_index": 8574,
+      "end_shape_index": 8592
+     },
+     {
+      "type": 15,
+      "time": 207.994,
+      "length": 1.143,
+      "begin_shape_index": 8592,
+      "end_shape_index": 8638
+     },
+     {
+      "type": 15,
+      "time": 56.001,
+      "length": 0.257,
+      "begin_shape_index": 8638,
+      "end_shape_index": 8656
+     },
+     {
+      "type": 10,
+      "time": 179.902,
+      "length": 0.646,
+      "begin_shape_index": 8656,
+      "end_shape_index": 8705
+     },
+     {
+      "type": 10,
+      "time": 27.021,
+      "length": 0.112,
+      "begin_shape_index": 8705,
+      "end_shape_index": 8709
+     },
+     {
+      "type": 4,
+      "time": 0.0,
+      "length": 0.0,
+      "begin_shape_index": 8709,
+      "end_shape_index": 8709
+     }
+    ]
+   }
+  ]
+ }
+}

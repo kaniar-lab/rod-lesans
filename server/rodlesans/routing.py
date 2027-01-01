@@ -1,6 +1,15 @@
-"""Distances et durées par la route : client Valhalla, et repli à vol d'oiseau."""
+"""Distances et durées par la route : client Valhalla, et repli à vol d'oiseau.
+
+Valhalla refuse les matrices dont les points sont éloignés (150 km sur le serveur public,
+400 km par défaut). On ne lui demande donc que deux choses : l'itinéraire principal, et de
+courts trajets locaux (autour de la voiture, ou d'un point du trajet à un autre en passant
+par une station).
+"""
 
 import math
+import time
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from typing import Protocol
 
 import httpx
@@ -11,6 +20,10 @@ from rodlesans.models import LatLon
 
 CROW_FLIGHT_FACTOR = 1.3  # une route fait en moyenne 30 % de plus que la ligne droite
 CROW_FLIGHT_SPEED_KMH = 60.0
+USER_AGENT = "rod-lesans/0.1 (+https://github.com/kaniar-lab/rod-lesans)"
+MAX_PARALLEL_VIAS = 8
+
+Via = tuple[LatLon, LatLon, LatLon]  # (point du trajet avant, station, point du trajet après)
 
 
 class RoutingError(Exception):
@@ -26,14 +39,22 @@ class Route(BaseModel):
     leg: Leg
     line: list[LatLon]
     approximate: bool
+    # Temps de passage le long du trajet : (km depuis le départ, minutes depuis le départ).
+    # Vide quand le routeur ne le connaît pas : on suppose alors une vitesse constante.
+    profile: list[tuple[float, float]] = []
 
 
 class Router(Protocol):
     approximate: bool
 
     def route(self, origin: LatLon, dest: LatLon) -> Route: ...
-    def legs_from(self, origin: LatLon, targets: list[LatLon]) -> list[Leg]: ...
-    def legs_to(self, sources: list[LatLon], dest: LatLon) -> list[Leg]: ...
+    def legs_from(self, origin: LatLon, targets: list[LatLon]) -> list[Leg]:
+        """Trajets d'un point vers des cibles proches (quelques dizaines de km au plus)."""
+        ...
+
+    def vias(self, triples: list[Via]) -> list[tuple[Leg, Leg]]:
+        """Pour chaque (avant, station, après) : les trajets avant → station et station → après."""
+        ...
 
 
 def _loc(p: LatLon) -> dict[str, float]:
@@ -43,15 +64,36 @@ def _loc(p: LatLon) -> dict[str, float]:
 class ValhallaRouter:
     approximate = False
 
-    def __init__(self, client: httpx.Client, base_url: str, timeout_s: float):
+    def __init__(
+        self,
+        client: httpx.Client,
+        base_url: str,
+        timeout_s: float,
+        budget_s: float | None = None,
+        clock: Callable[[], float] = time.monotonic,
+    ):
+        """`budget_s` : temps total accordé à Valhalla sur la vie de ce routeur (une requête)."""
         self._client = client
         self._base_url = base_url.rstrip("/")
         self._timeout_s = timeout_s
+        self._clock = clock
+        self._deadline = None if budget_s is None else clock() + budget_s
+
+    def _time_left(self) -> float:
+        if self._deadline is None:
+            return self._timeout_s
+        return min(self._timeout_s, self._deadline - self._clock())
 
     def _post(self, path: str, payload: dict) -> dict:
+        timeout = self._time_left()
+        if timeout <= 0:
+            raise RoutingError(f"Valhalla {path} : budget de temps épuisé")
         try:
             response = self._client.post(
-                f"{self._base_url}{path}", json=payload, timeout=self._timeout_s
+                f"{self._base_url}{path}",
+                json=payload,
+                timeout=timeout,
+                headers={"User-Agent": USER_AGENT},
             )
             response.raise_for_status()
             body = response.json()
@@ -64,25 +106,52 @@ class ValhallaRouter:
     def route(self, origin: LatLon, dest: LatLon) -> Route:
         body = self._post(
             "/route",
-            {"locations": [_loc(origin), _loc(dest)], "costing": "auto", "units": "kilometers"},
+            {
+                "locations": [_loc(origin), _loc(dest)],
+                "costing": "auto",
+                "units": "kilometers",
+                # Les manœuvres donnent la durée de chaque tronçon, sans les consignes parlées.
+                "directions_type": "maneuvers",
+            },
         )
         try:
             trip = body["trip"]
             leg = Leg(km=float(trip["summary"]["length"]), minutes=trip["summary"]["time"] / 60)
             line = [p for part in trip["legs"] for p in decode_polyline6(part["shape"])]
+            profile = _profile(trip["legs"])
         except (KeyError, TypeError, ValueError) as error:
             raise RoutingError("Valhalla /route : réponse incomplète") from error
-        return Route(leg=leg, line=line, approximate=False)
+        return Route(leg=leg, line=line, approximate=False, profile=profile)
 
     def legs_from(self, origin: LatLon, targets: list[LatLon]) -> list[Leg]:
         if not targets:
             return []
         return self._matrix([origin], targets)[0]
 
-    def legs_to(self, sources: list[LatLon], dest: LatLon) -> list[Leg]:
-        if not sources:
+    def vias(self, triples: list[Via]) -> list[tuple[Leg, Leg]]:
+        if not triples:
             return []
-        return [row[0] for row in self._matrix(sources, [dest])]
+        with ThreadPoolExecutor(max_workers=min(MAX_PARALLEL_VIAS, len(triples))) as pool:
+            return list(pool.map(self._via, triples))
+
+    def _via(self, triple: Via) -> tuple[Leg, Leg]:
+        body = self._post(
+            "/route",
+            {
+                "locations": [_loc(p) for p in triple],
+                "costing": "auto",
+                "units": "kilometers",
+                "directions_type": "none",
+            },
+        )
+        try:
+            first, second = (part["summary"] for part in body["trip"]["legs"])
+            return (
+                Leg(km=float(first["length"]), minutes=first["time"] / 60),
+                Leg(km=float(second["length"]), minutes=second["time"] / 60),
+            )
+        except (KeyError, TypeError, ValueError) as error:
+            raise RoutingError("Valhalla /route : réponse incomplète") from error
 
     def _matrix(self, sources: list[LatLon], targets: list[LatLon]) -> list[list[Leg]]:
         body = self._post(
@@ -101,6 +170,16 @@ class ValhallaRouter:
         if len(rows) != len(sources) or any(len(row) != len(targets) for row in rows):
             raise RoutingError("Valhalla /sources_to_targets : taille inattendue")
         return rows
+
+
+def _profile(legs: list[dict]) -> list[tuple[float, float]]:
+    """Temps de passage cumulés, d'après la longueur et la durée de chaque manœuvre."""
+    marks = [(0.0, 0.0)]
+    for part in legs:
+        for maneuver in part.get("maneuvers", []):
+            km, minutes = marks[-1]
+            marks.append((km + float(maneuver["length"]), minutes + maneuver["time"] / 60))
+    return marks if len(marks) > 1 else []
 
 
 def _cell(cell: dict) -> Leg:
@@ -126,8 +205,8 @@ class CrowFlightRouter:
     def legs_from(self, origin: LatLon, targets: list[LatLon]) -> list[Leg]:
         return [self._leg(origin, t) for t in targets]
 
-    def legs_to(self, sources: list[LatLon], dest: LatLon) -> list[Leg]:
-        return [self._leg(s, dest) for s in sources]
+    def vias(self, triples: list[Via]) -> list[tuple[Leg, Leg]]:
+        return [(self._leg(a, s), self._leg(s, b)) for a, s, b in triples]
 
 
 class FallbackRouter:
@@ -154,5 +233,5 @@ class FallbackRouter:
     def legs_from(self, origin: LatLon, targets: list[LatLon]) -> list[Leg]:
         return self._call("legs_from", origin, targets)
 
-    def legs_to(self, sources: list[LatLon], dest: LatLon) -> list[Leg]:
-        return self._call("legs_to", sources, dest)
+    def vias(self, triples: list[Via]) -> list[tuple[Leg, Leg]]:
+        return self._call("vias", triples)

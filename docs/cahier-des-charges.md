@@ -101,8 +101,9 @@ Le serveur récupère le flux officiel des prix toutes les 10 minutes et garde l
 | Autonomie | litres restants ÷ consommation × 100 | La jauge approximative donne une fourchette : on calcule sur le bas de la fourchette. |
 | Marge de sécurité | On retire 15 % de l'autonomie, avec un minimum de 30 km | Réglable par l'utilisateur. |
 | Stations candidates | Couloir autour du trajet (PostGIS), limité à la partie atteignable | Couloir de 5 km au départ, élargi si rien n'est trouvé. |
-| Détour | (position → station) + (station → destination) − (position → destination) | Calcul groupé par la matrice de Valhalla, sur les 20 meilleures candidates seulement. |
+| Détour | Mesuré localement : entre un point du trajet 15 km avant la station et un point 15 km après, on compare le passage par la station au trajet direct | Valhalla refuse les calculs groupés entre points éloignés ; seules les 6 meilleures stations estimées sont affinées. |
 | Coût réel | prix × litres à mettre + litres du détour × prix | Option : ajouter une valeur du temps par minute de détour. |
+| Économie | coût à la première station sur la route − coût à la station proposée | La première station sur la route est la plus proche parmi celles à moins de 3 km de détour. |
 | Fraîcheur | Un prix de plus de 3 jours est signalé et pénalisé | L'âge est toujours affiché. |
 | Portée visible | Isochrone de Valhalla : la zone atteignable dessinée sur la carte | Répond à « jusqu'où je peux aller ? ». |
 | Longs trajets | « Problème de la station-service » (Khuller, Malekian, Mestre) : où s'arrêter et combien mettre | Règle clé : si une station moins chère est atteignable, mettre juste assez pour l'atteindre ; sinon faire le plein. Se résout vite sur un trajet fixé. |
